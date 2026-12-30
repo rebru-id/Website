@@ -13,11 +13,8 @@
 //      agar supabase.auth.signOut() selalu terpanggil.
 //   6. AuthModalContextValue: tambah logout field
 //
-// FIX: Cara baca role diseragamkan dengan AuthModal.tsx
-//   - Sebelumnya: meta.role (singular) — crash jika user hanya punya meta.roles[]
-//   - Sekarang: coba meta.roles[] dulu, fallback ke meta.role singular
-//   - Berlaku di getSession() dan onAuthStateChange()
-//   - Jika roles kosong: tidak set session (hindari role=undefined → tabs crash)
+// Role dibaca lewat getUserRoles() (@/lib/auth-roles), sama dengan AuthModal.tsx.
+// Jika roles kosong: tidak set session (hindari role=undefined → tabs crash)
 //
 // Flow session restore:
 //   App load → getSession() → session ada? → setSession → komponen render normal
@@ -35,6 +32,7 @@ import {
 } from "react";
 import { type UserRole } from "@/types";
 import { createClient } from "@/lib/supabase/client";
+import { getUserRoles } from "@/lib/auth-roles";
 
 // ── Auth mode + Supabase client ──────────────────────────────────────────────
 // Mock mode: Supabase client tidak diinisialisasi → tidak ada network call
@@ -60,21 +58,6 @@ export interface SessionState {
   name: string;
   role: UserRole;
   email: string;
-}
-
-// ── Helper: baca role dari user_metadata ─────────────────────────────────────
-// Diseragamkan dengan AuthModal.tsx:
-//   1. Coba meta.roles[] (array) — format baru
-//   2. Fallback ke meta.role (singular) — format lama
-//   3. Filter falsy values agar tidak ada role kosong/undefined
-function resolveRoles(meta: Record<string, unknown>): UserRole[] {
-  if (Array.isArray(meta.roles)) {
-    return (meta.roles as UserRole[]).filter(Boolean);
-  }
-  if (meta.role) {
-    return [meta.role as UserRole];
-  }
-  return [];
 }
 
 // ── Context ───────────────────────────────────────────────────────────────────
@@ -106,7 +89,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
       if (s?.user) {
         const meta = s.user.user_metadata ?? {};
-        const roles = resolveRoles(meta);
+        const roles = getUserRoles(s.user);
 
         // Jika roles kosong: jangan set session — hindari role=undefined
         // yang menyebabkan TABS_BY_ROLE[undefined] crash di DashboardOverlay
@@ -132,7 +115,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, s) => {
       if (s?.user) {
         const meta = s.user.user_metadata ?? {};
-        const roles = resolveRoles(meta);
+        const roles = getUserRoles(s.user);
 
         // Sama seperti getSession: jangan set session jika roles kosong
         if (roles.length === 0) return;
