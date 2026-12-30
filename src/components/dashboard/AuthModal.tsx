@@ -33,6 +33,7 @@ import { cn } from "@/utils";
 import { useAuthModal, type SessionState } from "./AuthModalContext";
 import { type UserRole } from "@/types";
 import { createClient } from "@/lib/supabase/client";
+import { getUserRoles } from "@/lib/auth-roles";
 
 // ── Auth mode toggle ──────────────────────────────────────────────────────────
 // "mock"     = local dev, tidak butuh koneksi Supabase Auth
@@ -187,11 +188,8 @@ export default function AuthModal() {
       return;
     }
 
-    // Ambil role dan nama dari user_metadata (di-set via Supabase SQL Editor)
     const meta = data.user.user_metadata ?? {};
-    const roles: UserRole[] = Array.isArray(meta.roles)
-      ? (meta.roles as UserRole[])
-      : [meta.role as UserRole].filter(Boolean);
+    const roles = getUserRoles(data.user);
 
     const name = (meta.name as string) || data.user.email || "";
     const userEmail = data.user.email || "";
