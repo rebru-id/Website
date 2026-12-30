@@ -19,11 +19,13 @@ import { useEffect } from "react";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
 
 export default function AdminPage() {
-  const { session } = useAuthModal();
+  const { session, sessionLoading } = useAuthModal();
   const router = useRouter();
 
   // ── Auth Guard ───────────────────────────────────────────────────────────
   useEffect(() => {
+    // Saat halaman dimuat ulang, sesi belum terbaca pada render pertama
+    if (sessionLoading) return;
     if (!session) {
       router.replace("/");
       return;
@@ -31,7 +33,7 @@ export default function AdminPage() {
     if (session.role !== "admin") {
       router.replace("/");
     }
-  }, [session, router]);
+  }, [session, sessionLoading, router]);
 
   // Tampilkan loading sementara session dicek
   if (!session || session.role !== "admin") {
