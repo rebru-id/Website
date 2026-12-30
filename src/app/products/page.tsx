@@ -61,13 +61,6 @@ async function buildJsonLd() {
                 priceCurrency: "IDR",
                 seller: { "@type": "Organization", name: "Rebru" },
               },
-        ...(product.badge === "Best Seller" && {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: "4.8",
-            reviewCount: "24",
-          },
-        }),
       },
     })),
   };

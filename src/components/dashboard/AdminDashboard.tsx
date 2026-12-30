@@ -454,7 +454,7 @@ function MobileGuard() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
-  const { session, setSession, sessionLoading } = useAuthModal();
+  const { session, logout, sessionLoading } = useAuthModal();
   const router = useRouter();
   const [active, setActive] = useState<SectionId>("overview");
   const [badgeOps, setBadgeOps] = useState(0);
@@ -522,8 +522,8 @@ export default function AdminDashboard() {
     return () => clearInterval(interval);
   }, [fetchBadges]);
 
-  function handleLogout() {
-    setSession(null);
+  async function handleLogout() {
+    await logout();
     router.replace("/");
   }
 

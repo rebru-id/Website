@@ -163,7 +163,11 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   // Supabase mode: signOut ke server + clear local state
   const logout = useCallback(async () => {
     if (AUTH_MODE === "supabase" && supabase) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      // signOut() tidak menghapus sesi kalau server gagal merespons. Hapus
+      // cookie-nya langsung, supaya pengguna berikutnya di perangkat yang sama
+      // tidak ikut login.
+      if (error) clearAuthCookies();
     }
     setSessionState(null);
   }, []);
@@ -183,6 +187,16 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthModalContext.Provider>
   );
+}
+
+// Cookie sesi @supabase/ssr: sb-<project>-auth-token, bisa terpecah (.0, .1, …)
+function clearAuthCookies() {
+  for (const cookie of document.cookie.split("; ")) {
+    const name = cookie.split("=")[0];
+    if (/^sb-.+-auth-token(\.\d+)?$/.test(name)) {
+      document.cookie = `${name}=; path=/; max-age=0`;
+    }
+  }
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────────

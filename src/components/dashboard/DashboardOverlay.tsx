@@ -1075,7 +1075,7 @@ function TabNav({
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function DashboardOverlay() {
-  const { session, setSession } = useAuthModal();
+  const { session, setSession, logout } = useAuthModal();
   const [activeTab, setActiveTab] = useState("overview");
   const logoSrc = useLogo();
   const resolvedLogo = logoSrc ?? "/assets/img/logo.png";
@@ -1208,7 +1208,7 @@ export default function DashboardOverlay() {
 
           <button
             onClick={() => {
-              setSession(null);
+              void logout();
               setActiveTab("overview");
             }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border font-mono text-[0.65rem] tracking-[0.06em] uppercase text-text-muted hover:text-text-primary transition-all"
