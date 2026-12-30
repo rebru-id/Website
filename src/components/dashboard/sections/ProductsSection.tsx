@@ -1,27 +1,30 @@
 "use client";
 // src/components/dashboard/sections/ProductsSection.tsx
 // ─────────────────────────────────────────────────────────────────────────────
-// FASE 6 — Section Produk & Penjualan
+// Section Produk & Penjualan
 //
 // 3 sub-tab:
-//   1. Catalog   — product grid, stock status, low-stock warning
-//   2. Orders    — KPI row + pending order list with confirm action
-//   3. Sales     — KPI row + SVG revenue line chart (ported from HTML v2)
-//
-// Data: all mock static, typed against src/types/index.ts.
-// State: sub-tab selection + order confirm action (local).
+//   1. Orders  — data asli dari tabel orders (lihat OrdersTab.tsx)
+//   2. Catalog — masih data contoh
+//   3. Sales   — masih data contoh
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/utils";
 import { formatCurrency } from "@/utils";
+import { reportError } from "@/lib/report-error";
+import {
+  fetchOrders,
+  type Order,
+  type OrderStatus,
+} from "@/lib/supabase-orders";
+import OrdersTab from "./OrdersTab";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
 type SubTab = "catalog" | "orders" | "sales";
-type OrderStatus = "pending" | "processing" | "done" | "cancelled";
 
 interface AdminProduct {
   id: string;
@@ -33,17 +36,6 @@ interface AdminProduct {
   stock: number;
   stockUnit: string;
   lowStockThreshold: number;
-}
-
-interface AdminOrder {
-  id: string;
-  orderNumber: string;
-  customer: string;
-  items: string;
-  total: number;
-  status: OrderStatus;
-  channel: "web" | "whatsapp";
-  createdAt: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -119,93 +111,6 @@ const PRODUCTS: AdminProduct[] = [
   },
 ];
 
-const INITIAL_ORDERS: AdminOrder[] = [
-  {
-    id: "ord-1",
-    orderNumber: "ORD-2847",
-    customer: "PT Agro Makassar",
-    items: "50 kg Biochar",
-    total: 2250000,
-    status: "pending",
-    channel: "web",
-    createdAt: "26 Mei 2026",
-  },
-  {
-    id: "ord-2",
-    orderNumber: "ORD-2846",
-    customer: "CV Tani Sulsel",
-    items: "30 kg Kompos",
-    total: 750000,
-    status: "pending",
-    channel: "whatsapp",
-    createdAt: "26 Mei 2026",
-  },
-  {
-    id: "ord-3",
-    orderNumber: "ORD-2845",
-    customer: "Ibu Rahma Dewi",
-    items: "10 kg Biochar · 5 kg Kompos",
-    total: 575000,
-    status: "processing",
-    channel: "web",
-    createdAt: "25 Mei 2026",
-  },
-  {
-    id: "ord-4",
-    orderNumber: "ORD-2844",
-    customer: "Toko Hijau Nusantara",
-    items: "20 kg Biochar",
-    total: 900000,
-    status: "done",
-    channel: "whatsapp",
-    createdAt: "24 Mei 2026",
-  },
-  {
-    id: "ord-5",
-    orderNumber: "ORD-2843",
-    customer: "Anonim",
-    items: "5 pcs Scented Candle",
-    total: 250000,
-    status: "cancelled",
-    channel: "web",
-    createdAt: "23 Mei 2026",
-  },
-];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Config — order status styles
-// ─────────────────────────────────────────────────────────────────────────────
-
-const ORDER_STATUS_STYLE: Record<
-  OrderStatus,
-  { label: string; color: string; bg: string; border: string }
-> = {
-  pending: {
-    label: "Pending",
-    color: "var(--coffee-latte)",
-    bg: "rgba(196,136,47,0.12)",
-    border: "rgba(196,136,47,0.35)",
-  },
-  processing: {
-    label: "Diproses",
-    color: "var(--teal)",
-    bg: "var(--teal-bg)",
-    border: "var(--teal-border)",
-  },
-  done: {
-    label: "Selesai",
-    color: "var(--forest-sage)",
-    bg: "rgba(45,90,46,0.12)",
-    border: "rgba(45,90,46,0.3)",
-  },
-  cancelled: {
-    label: "Dibatalkan",
-    color: "var(--text-muted)",
-    bg: "rgba(255,255,255,0.04)",
-    border: "var(--border-subtle)",
-  },
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-tab bar
 // ─────────────────────────────────────────────────────────────────────────────
@@ -218,8 +123,8 @@ function SubTabBar({
   onChange: (t: SubTab) => void;
 }) {
   const tabs: { id: SubTab; label: string }[] = [
+    { id: "orders", label: "Pesanan" },
     { id: "catalog", label: "Katalog Produk" },
-    { id: "orders", label: "Manajemen Order" },
     { id: "sales", label: "Sales Report" },
   ];
 
@@ -411,198 +316,6 @@ function CatalogTab() {
                     Hapus
                   </button>
                 </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TAB 2 — Orders
-// ─────────────────────────────────────────────────────────────────────────────
-
-function OrdersTab() {
-  const [orders, setOrders] = useState<AdminOrder[]>(INITIAL_ORDERS);
-
-  const counts = {
-    pending: orders.filter((o) => o.status === "pending").length,
-    processing: orders.filter((o) => o.status === "processing").length,
-    done: orders.filter((o) => o.status === "done").length,
-    cancelled: orders.filter((o) => o.status === "cancelled").length,
-  };
-
-  function confirmOrder(id: string) {
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === id ? { ...o, status: "processing" as OrderStatus } : o,
-      ),
-    );
-  }
-
-  const kpiItems = [
-    { label: "Pending", value: counts.pending, color: "var(--coffee-latte)" },
-    { label: "Diproses", value: counts.processing, color: "var(--teal)" },
-    { label: "Selesai", value: counts.done, color: "var(--forest-sage)" },
-    {
-      label: "Dibatalkan",
-      value: counts.cancelled,
-      color: "var(--text-muted)",
-    },
-  ];
-
-  return (
-    <div>
-      {/* KPI row */}
-      <div
-        className="grid gap-2.5 mb-5"
-        style={{ gridTemplateColumns: "repeat(4, 1fr)" }}
-      >
-        {kpiItems.map((k) => (
-          <div
-            key={k.label}
-            className="rounded-lg text-center"
-            style={{
-              background: "var(--bg-card)",
-              border: "0.5px solid var(--border-subtle)",
-              padding: "14px",
-            }}
-          >
-            <p
-              className="text-[10px] uppercase tracking-wider mb-1.5"
-              style={{
-                color: "var(--text-muted)",
-                fontFamily: "var(--font-space-mono)",
-              }}
-            >
-              {k.label}
-            </p>
-            <p
-              className="text-[22px] font-semibold leading-none"
-              style={{ color: k.color, letterSpacing: "-0.02em" }}
-            >
-              {k.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Order list */}
-      <div className="flex flex-col gap-2.5">
-        {orders.map((order) => {
-          const s = ORDER_STATUS_STYLE[order.status];
-          return (
-            <div
-              key={order.id}
-              className="flex items-center gap-3 rounded-lg"
-              style={{
-                background: "var(--bg-card)",
-                border: "0.5px solid var(--border-subtle)",
-                padding: "14px 16px",
-              }}
-            >
-              {/* Left: order info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    style={{
-                      fontSize: "11px",
-                      color: "var(--text-muted)",
-                      fontFamily: "var(--font-space-mono)",
-                    }}
-                  >
-                    {order.orderNumber}
-                  </span>
-                  <span
-                    className="px-2 py-px rounded text-[10px]"
-                    style={{
-                      background: s.bg,
-                      color: s.color,
-                      border: `0.5px solid ${s.border}`,
-                    }}
-                  >
-                    {s.label}
-                  </span>
-                  {/* Channel badge */}
-                  <span
-                    className="px-1.5 py-px rounded text-[9px] uppercase tracking-wider"
-                    style={{
-                      background: "var(--bg-elevated)",
-                      color: "var(--text-muted)",
-                      border: "0.5px solid var(--border-subtle)",
-                      fontFamily: "var(--font-space-mono)",
-                    }}
-                  >
-                    {order.channel}
-                  </span>
-                </div>
-                <p
-                  className="font-medium mb-0.5"
-                  style={{ fontSize: "13px", color: "var(--text-primary)" }}
-                >
-                  {order.customer}
-                </p>
-                <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  {order.items}
-                </p>
-              </div>
-
-              {/* Right: total + action */}
-              <div className="text-right flex-shrink-0">
-                <p
-                  className="font-medium mb-2"
-                  style={{
-                    fontSize: "14px",
-                    color: "var(--coffee-latte)",
-                  }}
-                >
-                  {formatCurrency(order.total)}
-                </p>
-                {order.status === "pending" && (
-                  <button
-                    onClick={() => confirmOrder(order.id)}
-                    className="px-3 py-1.5 rounded text-[11px] transition-all"
-                    style={{
-                      background: "rgba(45,90,46,0.12)",
-                      color: "var(--forest-sage)",
-                      border: "0.5px solid rgba(45,90,46,0.35)",
-                    }}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.background = "rgba(45,90,46,0.22)")
-                    }
-                    onMouseLeave={(e) =>
-                      (e.currentTarget.style.background = "rgba(45,90,46,0.12)")
-                    }
-                  >
-                    Konfirmasi ▶
-                  </button>
-                )}
-                {order.status === "processing" && (
-                  <span
-                    className="text-[11px]"
-                    style={{ color: "var(--teal)" }}
-                  >
-                    Sedang diproses
-                  </span>
-                )}
-                {order.status === "done" && (
-                  <span
-                    className="text-[11px]"
-                    style={{ color: "var(--forest-sage)" }}
-                  >
-                    ✓ Selesai
-                  </span>
-                )}
-                {order.status === "cancelled" && (
-                  <span
-                    className="text-[11px]"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Dibatalkan
-                  </span>
-                )}
               </div>
             </div>
           );
@@ -869,12 +582,60 @@ function SalesTab() {
   );
 }
 
+// Penanda untuk tab yang angkanya belum berasal dari database
+function SampleDataNotice() {
+  return (
+    <p
+      className="flex items-center gap-2 px-3 py-2 mb-4 rounded-md text-xs"
+      style={{
+        background: "rgba(196,136,47,0.12)",
+        border: "0.5px solid rgba(196,136,47,0.35)",
+        color: "var(--coffee-latte)",
+      }}
+    >
+      <i className="fas fa-circle-info" aria-hidden />
+      Isi tab ini masih data contoh, belum terhubung ke database.
+    </p>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ProductsSection — main export
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function ProductsSection() {
-  const [activeTab, setActiveTab] = useState<SubTab>("catalog");
+export default function ProductsSection({
+  onPendingCount,
+}: {
+  onPendingCount: (count: number) => void;
+}) {
+  const [activeTab, setActiveTab] = useState<SubTab>("orders");
+  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [error, setError] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(false);
+    try {
+      setOrders(await fetchOrders());
+    } catch (err) {
+      reportError("ProductsSection.load", err);
+      setError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const pendingCount = orders?.filter((o) => o.status === "pending").length;
+  useEffect(() => {
+    if (pendingCount !== undefined) onPendingCount(pendingCount);
+  }, [pendingCount, onPendingCount]);
+
+  function handleStatusChanged(id: string, status: OrderStatus) {
+    setOrders(
+      (prev) => prev?.map((o) => (o.id === id ? { ...o, status } : o)) ?? null,
+    );
+  }
 
   return (
     <div>
@@ -882,7 +643,9 @@ export default function ProductsSection() {
       <div className="dash-section-header">
         <h2 className="dash-section-title">Produk & Penjualan</h2>
         <p className="dash-section-sub">
-          6 produk aktif · 2 order pending konfirmasi
+          {pendingCount === undefined
+            ? "Pesanan dari website"
+            : `${pendingCount} pesanan menunggu`}
         </p>
       </div>
 
@@ -890,8 +653,17 @@ export default function ProductsSection() {
       <SubTabBar active={activeTab} onChange={setActiveTab} />
 
       {/* Tab content */}
+      {activeTab === "orders" && (
+        <OrdersTab
+          orders={orders ?? []}
+          loading={!orders && !error}
+          error={error}
+          onReload={load}
+          onStatusChanged={handleStatusChanged}
+        />
+      )}
+      {activeTab !== "orders" && <SampleDataNotice />}
       {activeTab === "catalog" && <CatalogTab />}
-      {activeTab === "orders" && <OrdersTab />}
       {activeTab === "sales" && <SalesTab />}
     </div>
   );

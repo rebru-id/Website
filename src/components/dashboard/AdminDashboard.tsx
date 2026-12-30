@@ -20,6 +20,7 @@ import ProductsSection from "@/components/dashboard/sections/ProductsSection";
 import OperationalSection from "@/components/dashboard/sections/OperationalSection";
 import BioConversionSection from "@/components/dashboard/sections/BioConversionSection";
 import EsgSection from "@/components/dashboard/sections/EsgSection";
+import InvestorSection from "@/components/dashboard/sections/InvestorSection";
 
 import {
   fetchTodayRoutes,
@@ -34,6 +35,8 @@ import {
 } from "@/lib/supabase-partner";
 import OverviewSection from "@/components/dashboard/sections/OverviewSection";
 import { countUnreadMessages } from "@/lib/supabase-messages";
+import { countPendingOrders } from "@/lib/supabase-orders";
+import { countNewDeckRequests } from "@/lib/supabase-investor";
 import { createClient } from "@/lib/supabase/client";
 import { reportError } from "@/lib/report-error";
 
@@ -49,7 +52,8 @@ type SectionId =
   | "bio"
   | "esg"
   | "blog"
-  | "pesan";
+  | "pesan"
+  | "investor";
 
 interface NavItem {
   id: SectionId;
@@ -104,6 +108,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Pesan Masuk",
         icon: "fa-envelope",
       },
+      { id: "investor", label: "Investor Deck", icon: "fa-file-lines" },
     ],
   },
 ];
@@ -117,6 +122,7 @@ const SECTION_TITLES: Record<SectionId, string> = {
   esg: "ESG Report",
   blog: "Blog Management",
   pesan: "Pesan Masuk",
+  investor: "Investor Deck",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -460,6 +466,8 @@ export default function AdminDashboard() {
   const [badgeOps, setBadgeOps] = useState(0);
   const [badgePartner, setBadgePartner] = useState(0);
   const [badgePesan, setBadgePesan] = useState(0);
+  const [badgeOrders, setBadgeOrders] = useState(0);
+  const [badgeInvestor, setBadgeInvestor] = useState(0);
 
   const fetchBadges = useCallback(async () => {
     try {
@@ -493,6 +501,17 @@ export default function AdminDashboard() {
     } catch (err) {
       reportError("AdminDashboard.fetchBadges", err);
     }
+
+    // Terpisah dari blok di atas supaya kegagalan satu sumber tidak
+    // menghentikan badge lainnya.
+    await Promise.all([
+      countPendingOrders()
+        .then(setBadgeOrders)
+        .catch((err) => reportError("AdminDashboard.badgeOrders", err)),
+      countNewDeckRequests()
+        .then(setBadgeInvestor)
+        .catch((err) => reportError("AdminDashboard.badgeInvestor", err)),
+    ]);
   }, []);
 
   useEffect(() => {
@@ -576,6 +595,8 @@ export default function AdminDashboard() {
             operasional: badgeOps,
             partner: badgePartner,
             pesan: badgePesan,
+            products: badgeOrders,
+            investor: badgeInvestor,
           }}
         />
         <div className="dash-content-area">
@@ -590,11 +611,16 @@ export default function AdminDashboard() {
               )}
               {active === "operasional" && <OperationalSection />}
               {active === "partner" && <PartnerSection />}
-              {active === "products" && <ProductsSection />}
+              {active === "products" && (
+                <ProductsSection onPendingCount={setBadgeOrders} />
+              )}
               {/* ── FASE 8: Bio Conversion ── */}
               {active === "bio" && <BioConversionSection />} {/* ← FASE 8 */}
               {active === "esg" && <EsgSection />}
               {active === "blog" && <BlogManagementTab />}
+              {active === "investor" && (
+                <InvestorSection onNewCount={setBadgeInvestor} />
+              )}
               {active === "pesan" && (
                 <MessageSection
                   onUnreadCount={(count) => setBadgePesan(count)}
